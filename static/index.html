@@ -1,0 +1,722 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>RISC-V 32 Simulator</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    /* ── Design tokens ── */
+    :root {
+      --bg:        #0d1117;
+      --surface:   #161b22;
+      --surface2:  #21262d;
+      --border:    #30363d;
+      --accent:    #58a6ff;
+      --accent2:   #3fb950;
+      --warn:      #f85149;
+      --warn2:     #d29922;
+      --text:      #e6edf3;
+      --muted:     #8b949e;
+      --mono:      'JetBrains Mono', monospace;
+      --sans:      'Inter', sans-serif;
+      --radius:    8px;
+      --transition: 0.18s ease;
+    }
+
+    /* ── Reset ── */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { height: 100%; }
+    body {
+      font-family: var(--sans);
+      background: var(--bg);
+      color: var(--text);
+      font-size: 14px;
+      line-height: 1.5;
+    }
+
+    /* ── Layout ── */
+    header {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 14px 24px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+    }
+    header .logo { font-size: 20px; font-weight: 700; letter-spacing: -0.5px; color: var(--accent); }
+    header .sub  { font-size: 12px; color: var(--muted); margin-top: 2px; }
+
+    .app {
+      display: grid;
+      grid-template-columns: 320px 1fr;
+      grid-template-rows: 1fr;
+      height: calc(100vh - 57px);
+      gap: 0;
+    }
+
+    /* ── Left panel ── */
+    .left-panel {
+      display: flex;
+      flex-direction: column;
+      background: var(--surface);
+      border-right: 1px solid var(--border);
+      overflow: hidden;
+    }
+
+    /* ── Right panel ── */
+    .right-panel {
+      display: grid;
+      grid-template-rows: auto 1fr;
+      overflow: hidden;
+    }
+
+    /* ── Sections ── */
+    .section {
+      border-bottom: 1px solid var(--border);
+      padding: 14px 16px;
+    }
+    .section-title {
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--muted);
+      margin-bottom: 10px;
+    }
+
+    /* ── Buttons ── */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 14px;
+      border-radius: var(--radius);
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      border: 1px solid transparent;
+      transition: all var(--transition);
+      font-family: var(--sans);
+    }
+    .btn-primary {
+      background: var(--accent);
+      color: #0d1117;
+      border-color: var(--accent);
+    }
+    .btn-primary:hover { background: #79c0ff; }
+    .btn-success {
+      background: var(--accent2);
+      color: #0d1117;
+      border-color: var(--accent2);
+    }
+    .btn-success:hover { background: #56d364; }
+    .btn-danger {
+      background: transparent;
+      color: var(--warn);
+      border-color: var(--warn);
+    }
+    .btn-danger:hover { background: rgba(248,81,73,0.12); }
+    .btn-ghost {
+      background: transparent;
+      color: var(--text);
+      border-color: var(--border);
+    }
+    .btn-ghost:hover { background: var(--surface2); }
+    .btn:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
+
+    /* ── File upload ── */
+    #drop-zone {
+      border: 2px dashed var(--border);
+      border-radius: var(--radius);
+      padding: 18px 12px;
+      text-align: center;
+      cursor: pointer;
+      transition: all var(--transition);
+      color: var(--muted);
+      font-size: 13px;
+    }
+    #drop-zone:hover, #drop-zone.drag-over {
+      border-color: var(--accent);
+      background: rgba(88,166,255,0.06);
+      color: var(--accent);
+    }
+    #drop-zone .dz-icon { font-size: 26px; margin-bottom: 6px; }
+    #file-input { display: none; }
+    #file-name {
+      margin-top: 8px;
+      font-size: 12px;
+      color: var(--accent2);
+      font-family: var(--mono);
+      word-break: break-all;
+    }
+
+    /* ── Control buttons ── */
+    .controls { display: flex; gap: 8px; flex-wrap: wrap; }
+
+    /* ── Status bar ── */
+    #status-bar {
+      padding: 8px 14px;
+      font-family: var(--mono);
+      font-size: 12px;
+      border-radius: var(--radius);
+      background: var(--surface2);
+      min-height: 38px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      word-break: break-word;
+    }
+    #status-bar.ok    { border-left: 3px solid var(--accent2); }
+    #status-bar.error { border-left: 3px solid var(--warn); }
+    #status-bar.info  { border-left: 3px solid var(--accent); }
+    #status-bar.warn  { border-left: 3px solid var(--warn2); }
+
+    /* ── PC display ── */
+    .pc-display {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: var(--surface2);
+      border-radius: var(--radius);
+      padding: 10px 14px;
+      font-family: var(--mono);
+    }
+    .pc-label { font-size: 11px; color: var(--muted); text-transform: uppercase; }
+    .pc-value { font-size: 18px; font-weight: 600; color: var(--accent); }
+    .step-badge {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 2px 10px;
+      font-size: 11px;
+      color: var(--muted);
+    }
+
+    /* ── Last instruction ── */
+    #last-instr {
+      font-family: var(--mono);
+      font-size: 13px;
+      background: var(--surface2);
+      padding: 8px 12px;
+      border-radius: var(--radius);
+      color: var(--accent2);
+      min-height: 36px;
+      word-break: break-all;
+    }
+
+    /* ── Registers ── */
+    .reg-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 3px;
+      overflow-y: auto;
+      flex: 1;
+      padding: 4px 0;
+    }
+    .reg-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 4px 8px;
+      border-radius: 5px;
+      transition: background var(--transition);
+      gap: 4px;
+    }
+    .reg-row.changed { background: rgba(63,185,80,0.12); }
+    .reg-name {
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--muted);
+      min-width: 30px;
+    }
+    .reg-abi {
+      font-family: var(--mono);
+      font-size: 10px;
+      color: #6e7681;
+      min-width: 28px;
+    }
+    .reg-val {
+      font-family: var(--mono);
+      font-size: 12px;
+      color: var(--text);
+      text-align: right;
+      flex: 1;
+    }
+    .reg-val.nonzero { color: var(--accent); }
+
+    /* ── Display mode toggle ── */
+    .mode-toggle {
+      display: flex;
+      gap: 4px;
+      align-items: center;
+      margin-bottom: 8px;
+    }
+    .mode-btn {
+      padding: 3px 10px;
+      border-radius: 4px;
+      font-size: 11px;
+      cursor: pointer;
+      border: 1px solid var(--border);
+      background: transparent;
+      color: var(--muted);
+      font-family: var(--mono);
+      transition: all var(--transition);
+    }
+    .mode-btn.active {
+      background: var(--accent);
+      color: #0d1117;
+      border-color: var(--accent);
+    }
+
+    /* ── Memory panel ── */
+    .mem-controls {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      margin-bottom: 10px;
+      flex-wrap: wrap;
+    }
+    .mem-input {
+      font-family: var(--mono);
+      font-size: 12px;
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 5px 10px;
+      color: var(--text);
+      width: 120px;
+    }
+    .mem-input:focus { outline: none; border-color: var(--accent); }
+
+    #mem-table-wrap {
+      overflow-y: auto;
+      flex: 1;
+    }
+    .mem-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-family: var(--mono);
+      font-size: 12px;
+    }
+    .mem-table th {
+      background: var(--surface2);
+      color: var(--muted);
+      padding: 6px 10px;
+      text-align: left;
+      border-bottom: 1px solid var(--border);
+      font-weight: 600;
+      font-size: 11px;
+      position: sticky;
+      top: 0;
+      z-index: 1;
+    }
+    .mem-table td {
+      padding: 4px 10px;
+      border-bottom: 1px solid rgba(48,54,61,0.5);
+      color: var(--text);
+    }
+    .mem-table tr:hover td { background: var(--surface2); }
+    .mem-table .addr-col { color: var(--muted); }
+    .mem-table .byte-col { color: var(--accent); }
+    .mem-table .ascii-col { color: var(--warn2); }
+    .mem-table .nonzero td { background: rgba(88,166,255,0.04); }
+
+    /* ── Tab bar ── */
+    .tab-bar {
+      display: flex;
+      border-bottom: 1px solid var(--border);
+      background: var(--surface);
+    }
+    .tab {
+      padding: 10px 20px;
+      cursor: pointer;
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--muted);
+      border-bottom: 2px solid transparent;
+      transition: all var(--transition);
+    }
+    .tab.active { color: var(--text); border-bottom-color: var(--accent); }
+    .tab:hover { color: var(--text); }
+
+    .tab-content { display: none; flex-direction: column; overflow: hidden; height: 100%; padding: 16px; }
+    .tab-content.active { display: flex; }
+
+    /* ── Log ── */
+    #exec-log {
+      flex: 1;
+      overflow-y: auto;
+      font-family: var(--mono);
+      font-size: 12px;
+      background: var(--surface2);
+      border-radius: var(--radius);
+      padding: 10px;
+    }
+    .log-entry {
+      padding: 3px 0;
+      border-bottom: 1px solid rgba(48,54,61,0.4);
+      display: flex;
+      gap: 10px;
+    }
+    .log-step { color: var(--muted); min-width: 36px; }
+    .log-pc   { color: var(--accent); min-width: 80px; }
+    .log-instr{ flex: 1; }
+    .log-entry.log-ok   .log-instr { color: var(--accent2); }
+    .log-entry.log-err  .log-instr { color: var(--warn); }
+
+    /* ── Scrollbar ── */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+    ::-webkit-scrollbar-thumb:hover { background: var(--muted); }
+
+    /* ── Halted banner ── */
+    #halted-banner {
+      display: none;
+      background: rgba(248,81,73,0.1);
+      border: 1px solid var(--warn);
+      border-radius: var(--radius);
+      padding: 8px 14px;
+      font-size: 13px;
+      color: var(--warn);
+      font-weight: 500;
+      text-align: center;
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <div>
+    <div class="logo">⚡ RISC-V 32 Simulator</div>
+    <div class="sub">ISA Simulator · Harris &amp; Harris · Paso a paso</div>
+  </div>
+</header>
+
+<div class="app">
+
+  <!-- ═══ LEFT PANEL ═══ -->
+  <div class="left-panel">
+
+    <!-- Load program -->
+    <div class="section">
+      <div class="section-title">Cargar Programa</div>
+      <div id="drop-zone" onclick="document.getElementById('file-input').click()"
+           ondragover="dzDragOver(event)" ondragleave="dzDragLeave(event)" ondrop="dzDrop(event)">
+        <div class="dz-icon">📂</div>
+        <div>Arrastra un binario .bin o haz clic</div>
+        <input type="file" id="file-input" accept=".bin,*" onchange="fileSelected(this)" />
+      </div>
+      <div id="file-name"></div>
+    </div>
+
+    <!-- Controls -->
+    <div class="section">
+      <div class="section-title">Control de Ejecución</div>
+      <div class="controls" style="margin-bottom:10px;">
+        <button class="btn btn-success" id="btn-step" onclick="doStep()" disabled>▶ Step</button>
+        <button class="btn btn-ghost"   id="btn-reset" onclick="doReset()" disabled>↺ Reset</button>
+      </div>
+      <div id="halted-banner">⛔ CPU Detenida</div>
+    </div>
+
+    <!-- PC & last instruction -->
+    <div class="section">
+      <div class="section-title">Program Counter</div>
+      <div class="pc-display">
+        <div>
+          <div class="pc-label">PC</div>
+          <div class="pc-value" id="pc-val">0x00000000</div>
+        </div>
+        <div class="step-badge" id="step-badge">Step 0</div>
+      </div>
+      <div style="margin-top:8px;">
+        <div class="section-title" style="margin-bottom:4px;">Última instrucción</div>
+        <div id="last-instr">—</div>
+      </div>
+    </div>
+
+    <!-- Status -->
+    <div class="section">
+      <div id="status-bar" class="info">Listo. Carga un binario para comenzar.</div>
+    </div>
+
+    <!-- Display mode -->
+    <div class="section" style="padding-bottom:6px;">
+      <div class="section-title">Modo de visualización de registros</div>
+      <div class="mode-toggle">
+        <button class="mode-btn active" id="mode-hex" onclick="setMode('hex')">HEX</button>
+        <button class="mode-btn" id="mode-dec" onclick="setMode('dec')">DEC</button>
+        <button class="mode-btn" id="mode-udec" onclick="setMode('udec')">U-DEC</button>
+      </div>
+    </div>
+
+    <!-- Registers -->
+    <div class="section" style="flex:1; overflow:hidden; display:flex; flex-direction:column;">
+      <div class="section-title">Registros (x0 – x31)</div>
+      <div class="reg-grid" id="reg-grid"></div>
+    </div>
+
+  </div><!-- /left-panel -->
+
+  <!-- ═══ RIGHT PANEL ═══ -->
+  <div class="right-panel">
+
+    <div class="tab-bar">
+      <div class="tab active" onclick="switchTab('log')"    id="tab-log">📋 Historial de Ejecución</div>
+      <div class="tab"        onclick="switchTab('memory')" id="tab-memory">🗄️ Memoria</div>
+    </div>
+
+    <!-- Execution log -->
+    <div class="tab-content active" id="content-log">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+        <div style="font-size:13px; color:var(--muted);">Cada línea representa una instrucción ejecutada.</div>
+        <button class="btn btn-ghost" style="font-size:12px;" onclick="clearLog()">Limpiar log</button>
+      </div>
+      <div id="exec-log">
+        <div style="color:var(--muted); padding:6px 0;">Sin ejecución aún...</div>
+      </div>
+    </div>
+
+    <!-- Memory viewer -->
+    <div class="tab-content" id="content-memory">
+      <div class="mem-controls">
+        <span style="font-size:13px; color:var(--muted);">Dirección inicio:</span>
+        <input type="text" class="mem-input" id="mem-start" value="0x00000000" placeholder="0x00000000" />
+        <span style="font-size:13px; color:var(--muted);">Bytes:</span>
+        <input type="number" class="mem-input" id="mem-len" value="128" min="1" max="512" style="width:80px;" />
+        <button class="btn btn-ghost" style="font-size:12px;" onclick="fetchMemory()">Actualizar</button>
+        <button class="btn btn-ghost" style="font-size:12px;" onclick="jumpToPC()">Ir al PC</button>
+      </div>
+      <div id="mem-table-wrap">
+        <table class="mem-table">
+          <thead>
+            <tr>
+              <th>Dirección</th>
+              <th>Hex</th>
+              <th>Dec</th>
+              <th>ASCII</th>
+            </tr>
+          </thead>
+          <tbody id="mem-tbody"></tbody>
+        </table>
+      </div>
+    </div>
+
+  </div><!-- /right-panel -->
+</div><!-- /app -->
+
+<script>
+  /* ── State ── */
+  let displayMode = 'hex';
+  let prevRegs = new Array(32).fill('0x00000000');
+  let currentPC = 0;
+
+  /* ── Tabs ── */
+  function switchTab(name) {
+    document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+    document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+    document.getElementById('tab-' + name).classList.add('active');
+    document.getElementById('content-' + name).classList.add('active');
+  }
+
+  /* ── Register display mode ── */
+  function setMode(m) {
+    displayMode = m;
+    document.querySelectorAll('.mode-btn').forEach(b => b.classList.remove('active'));
+    document.getElementById('mode-' + m).classList.add('active');
+    // re-render existing grid with current data
+    if (window._lastState) renderState(window._lastState);
+  }
+
+  /* ── Drag & drop ── */
+  function dzDragOver(e) { e.preventDefault(); document.getElementById('drop-zone').classList.add('drag-over'); }
+  function dzDragLeave()  { document.getElementById('drop-zone').classList.remove('drag-over'); }
+  function dzDrop(e) {
+    e.preventDefault();
+    dzDragLeave();
+    const f = e.dataTransfer.files[0];
+    if (f) uploadFile(f);
+  }
+  function fileSelected(input) {
+    if (input.files[0]) uploadFile(input.files[0]);
+  }
+
+  /* ── Upload ── */
+  async function uploadFile(file) {
+    setStatus('info', `Cargando ${file.name}…`);
+    const fd = new FormData();
+    fd.append('file', file);
+    try {
+      const r = await fetch('/api/load', { method: 'POST', body: fd });
+      const d = await r.json();
+      if (r.ok) {
+        document.getElementById('file-name').textContent = `✓ ${file.name} (${d.bytes_loaded} bytes)`;
+        document.getElementById('drop-zone').classList.remove('drag-over');
+        document.getElementById('btn-step').disabled  = false;
+        document.getElementById('btn-reset').disabled = false;
+        document.getElementById('halted-banner').style.display = 'none';
+        prevRegs = new Array(32).fill('0x00000000');
+        renderState(d.state);
+        clearLog();
+        appendLog(null, null);
+        setStatus('ok', `Programa cargado: ${d.bytes_loaded} bytes en 0x00000000`);
+      } else {
+        setStatus('error', d.detail || 'Error al cargar');
+      }
+    } catch(e) {
+      setStatus('error', 'Error de conexión: ' + e.message);
+    }
+  }
+
+  /* ── Step ── */
+  async function doStep() {
+    try {
+      const r = await fetch('/api/step', { method: 'POST' });
+      const d = await r.json();
+      const sr = d.step_result;
+      renderState(d.state);
+      addLogEntry(sr);
+      if (sr.ok) {
+        setStatus('ok', `[${sr.instr_hex}] ${sr.instr_str}`);
+      } else {
+        setStatus('error', sr.error);
+      }
+      if (d.state.halted) {
+        document.getElementById('btn-step').disabled = true;
+        document.getElementById('halted-banner').style.display = 'block';
+        setStatus('warn', 'CPU detenida (halted o fin de memoria).');
+      }
+    } catch(e) {
+      setStatus('error', 'Error: ' + e.message);
+    }
+  }
+
+  /* ── Reset ── */
+  async function doReset() {
+    const r = await fetch('/api/reset', { method: 'POST' });
+    const d = await r.json();
+    prevRegs = new Array(32).fill('0x00000000');
+    renderState(d.state);
+    document.getElementById('btn-step').disabled  = false;
+    document.getElementById('halted-banner').style.display = 'none';
+    clearLog();
+    setStatus('info', 'CPU reseteada. Registros y PC en 0. Memoria intacta.');
+  }
+
+  /* ── Render state ── */
+  function renderState(state) {
+    window._lastState = state;
+    currentPC = state.pc_dec;
+
+    document.getElementById('pc-val').textContent     = state.pc;
+    document.getElementById('step-badge').textContent = `Step ${state.step_count}`;
+    document.getElementById('last-instr').textContent = state.last_instruction || '—';
+
+    const grid = document.getElementById('reg-grid');
+    grid.innerHTML = '';
+    state.registers.forEach((reg, i) => {
+      const changed = reg.hex !== prevRegs[i];
+      const val = displayMode === 'hex' ? reg.hex
+                : displayMode === 'dec' ? reg.dec
+                : reg.udec;
+      const nonzero = reg.hex !== '0x00000000';
+      const row = document.createElement('div');
+      row.className = 'reg-row' + (changed ? ' changed' : '');
+      row.title = `x${reg.index} (${reg.abi}) = HEX:${reg.hex}  DEC:${reg.dec}  UDEC:${reg.udec}`;
+      row.innerHTML = `
+        <span class="reg-name">x${String(reg.index).padStart(2,'0')}</span>
+        <span class="reg-abi">${reg.abi}</span>
+        <span class="reg-val ${nonzero?'nonzero':''}">${val}</span>
+      `;
+      grid.appendChild(row);
+    });
+
+    prevRegs = state.registers.map(r => r.hex);
+  }
+
+  /* ── Execution log ── */
+  function addLogEntry(sr) {
+    const log = document.getElementById('exec-log');
+    // Remove placeholder
+    const placeholder = log.querySelector('div[style]');
+    if (placeholder) placeholder.remove();
+
+    const entry = document.createElement('div');
+    entry.className = 'log-entry ' + (sr.ok ? 'log-ok' : 'log-err');
+    const pcHex = sr.pc_before !== undefined ? `0x${sr.pc_before.toString(16).padStart(8,'0').toUpperCase()}` : '?';
+    entry.innerHTML = `
+      <span class="log-step">#${sr.step}</span>
+      <span class="log-pc">${pcHex}</span>
+      <span class="log-instr">${sr.instr_str}${sr.ok ? '' : ' ← ⚠ ' + sr.error}</span>
+    `;
+    log.appendChild(entry);
+    log.scrollTop = log.scrollHeight;
+  }
+
+  function appendLog() {
+    const log = document.getElementById('exec-log');
+    log.innerHTML = '<div style="color:var(--muted); padding:6px 0;">Sin ejecución aún...</div>';
+  }
+
+  function clearLog() {
+    document.getElementById('exec-log').innerHTML =
+      '<div style="color:var(--muted); padding:6px 0;">Sin ejecución aún...</div>';
+  }
+
+  /* ── Memory ── */
+  async function fetchMemory() {
+    let startStr = document.getElementById('mem-start').value.trim();
+    let start = parseInt(startStr, 16);
+    if (isNaN(start)) start = 0;
+    const len = parseInt(document.getElementById('mem-len').value) || 64;
+
+    const r = await fetch('/api/memory', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ start, length: len })
+    });
+    const d = await r.json();
+
+    const tbody = document.getElementById('mem-tbody');
+    tbody.innerHTML = '';
+    d.rows.forEach(row => {
+      const nonzero = row.byte !== '0x00';
+      const tr = document.createElement('tr');
+      if (nonzero) tr.classList.add('nonzero');
+      tr.innerHTML = `
+        <td class="addr-col">${row.addr}</td>
+        <td class="byte-col">${row.byte}</td>
+        <td>${row.dec}</td>
+        <td class="ascii-col">${row.ascii}</td>
+      `;
+      tbody.appendChild(tr);
+    });
+  }
+
+  function jumpToPC() {
+    document.getElementById('mem-start').value = `0x${currentPC.toString(16).padStart(8,'0').toUpperCase()}`;
+    fetchMemory();
+  }
+
+  /* ── Status bar ── */
+  function setStatus(type, msg) {
+    const bar = document.getElementById('status-bar');
+    bar.className = type;
+    bar.textContent = msg;
+  }
+
+  /* ── Init ── */
+  (async function init() {
+    const r = await fetch('/api/state');
+    const d = await r.json();
+    renderState(d);
+  })();
+</script>
+</body>
+</html>
