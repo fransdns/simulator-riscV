@@ -195,6 +195,9 @@ class RISCVSimulator:
         pc_before = self.pc
         self.last_error = ""
 
+        # Snapshot registers BEFORE execution so we can compute a diff
+        regs_before = list(self.regs)
+
         # --- FETCH ---
         try:
             instr = self._mem_read_word(self.pc)
@@ -413,6 +416,7 @@ class RISCVSimulator:
                 "instr_hex": f"0x{instr:08X}",
                 "instr_str": instr_str,
                 "step": self.step_count,
+                "reg_changes": self._build_reg_changes(regs_before),
             }
 
         self.last_instruction = instr_str
@@ -424,7 +428,30 @@ class RISCVSimulator:
             "instr_hex": f"0x{instr:08X}",
             "instr_str": instr_str,
             "step": self.step_count,
+            "reg_changes": self._build_reg_changes(regs_before),
         }
+
+    # ------------------------------------------------------------------
+    # Register diff helper
+    # ------------------------------------------------------------------
+    def _build_reg_changes(self, regs_before: list) -> list:
+        """Return list of registers that changed, with old and new values."""
+        changes = []
+        for i in range(32):
+            old_u = to_u32(regs_before[i])
+            new_u = to_u32(self.regs[i])
+            if old_u != new_u:
+                changes.append({
+                    "index": i,
+                    "abi":   REG_NAMES[i],
+                    "old_hex":  f"0x{old_u:08X}",
+                    "old_dec":  str(to_s32(old_u)),
+                    "old_udec": str(old_u),
+                    "new_hex":  f"0x{new_u:08X}",
+                    "new_dec":  str(to_s32(new_u)),
+                    "new_udec": str(new_u),
+                })
+        return changes
 
     # ------------------------------------------------------------------
     # State snapshot

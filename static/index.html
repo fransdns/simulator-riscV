@@ -358,16 +358,87 @@
       padding: 10px;
     }
     .log-entry {
-      padding: 3px 0;
+      padding: 4px 0 2px;
       border-bottom: 1px solid rgba(48,54,61,0.4);
+    }
+    .log-entry-header {
       display: flex;
       gap: 10px;
+      align-items: baseline;
+      cursor: pointer;
+      padding: 2px 4px;
+      border-radius: 4px;
+      transition: background var(--transition);
     }
+    .log-entry-header:hover { background: rgba(88,166,255,0.06); }
     .log-step { color: var(--muted); min-width: 36px; }
-    .log-pc   { color: var(--accent); min-width: 80px; }
+    .log-pc   { color: var(--accent); min-width: 90px; }
     .log-instr{ flex: 1; }
+    .log-toggle { color: var(--muted); font-size: 10px; user-select: none; }
     .log-entry.log-ok   .log-instr { color: var(--accent2); }
     .log-entry.log-err  .log-instr { color: var(--warn); }
+
+    /* ── Log reg-changes ── */
+    .log-reg-changes {
+      display: none;
+      flex-wrap: wrap;
+      gap: 6px;
+      padding: 6px 8px 8px 46px;
+      animation: fadeIn 0.15s ease;
+    }
+    .log-reg-changes.open { display: flex; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+    .reg-change-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      background: rgba(63,185,80,0.10);
+      border: 1px solid rgba(63,185,80,0.25);
+      border-radius: 4px;
+      padding: 2px 8px;
+      font-size: 11px;
+    }
+    .rcc-name  { color: var(--muted); }
+    .rcc-old   { color: #6e7681; text-decoration: line-through; }
+    .rcc-arrow { color: var(--accent2); }
+    .rcc-new   { color: var(--text); font-weight: 600; }
+
+    /* ── Register history tab ── */
+    #reg-history-wrap {
+      flex: 1;
+      overflow: auto;
+    }
+    .reg-hist-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-family: var(--mono);
+      font-size: 12px;
+      min-width: 600px;
+    }
+    .reg-hist-table th {
+      background: var(--surface2);
+      color: var(--muted);
+      padding: 6px 10px;
+      text-align: left;
+      border-bottom: 1px solid var(--border);
+      font-weight: 600;
+      font-size: 11px;
+      position: sticky;
+      top: 0;
+      z-index: 1;
+    }
+    .reg-hist-table td {
+      padding: 4px 10px;
+      border-bottom: 1px solid rgba(48,54,61,0.4);
+      white-space: nowrap;
+    }
+    .reg-hist-table tr:hover td { background: rgba(88,166,255,0.05); }
+    .rht-step { color: var(--muted); }
+    .rht-pc   { color: var(--accent); }
+    .rht-instr { color: var(--accent2); }
+    .rht-reg  { color: var(--text); }
+    .rht-old  { color: #6e7681; }
+    .rht-new  { color: var(--accent2); font-weight: 600; }
 
     /* ── Scrollbar ── */
     ::-webkit-scrollbar { width: 6px; height: 6px; }
@@ -468,18 +539,49 @@
   <div class="right-panel">
 
     <div class="tab-bar">
-      <div class="tab active" onclick="switchTab('log')"    id="tab-log">📋 Historial de Ejecución</div>
-      <div class="tab"        onclick="switchTab('memory')" id="tab-memory">🗄️ Memoria</div>
+      <div class="tab active" onclick="switchTab('log')"     id="tab-log">📋 Historial</div>
+      <div class="tab"        onclick="switchTab('reghist')" id="tab-reghist">🔢 Cambios de Registros</div>
+      <div class="tab"        onclick="switchTab('memory')"  id="tab-memory">🗄️ Memoria</div>
     </div>
 
     <!-- Execution log -->
     <div class="tab-content active" id="content-log">
       <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
-        <div style="font-size:13px; color:var(--muted);">Cada línea representa una instrucción ejecutada.</div>
+        <div style="font-size:13px; color:var(--muted);">Haz clic en una instrucción para ver los registros que cambiaron.</div>
         <button class="btn btn-ghost" style="font-size:12px;" onclick="clearLog()">Limpiar log</button>
       </div>
       <div id="exec-log">
         <div style="color:var(--muted); padding:6px 0;">Sin ejecución aún...</div>
+      </div>
+    </div>
+
+    <!-- Register history -->
+    <div class="tab-content" id="content-reghist">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+        <div style="font-size:13px; color:var(--muted);">Todos los cambios de registros por paso.</div>
+        <div style="display:flex; gap:6px; align-items:center;">
+          <span style="font-size:12px; color:var(--muted);">Modo:</span>
+          <button class="mode-btn active" id="rh-mode-hex"  onclick="setRHMode('hex')">HEX</button>
+          <button class="mode-btn"        id="rh-mode-dec"  onclick="setRHMode('dec')">DEC</button>
+          <button class="mode-btn"        id="rh-mode-udec" onclick="setRHMode('udec')">U-DEC</button>
+        </div>
+      </div>
+      <div id="reg-history-wrap">
+        <table class="reg-hist-table">
+          <thead>
+            <tr>
+              <th style="min-width:52px;">Paso</th>
+              <th style="min-width:100px;">PC</th>
+              <th style="min-width:180px;">Instrucción</th>
+              <th>Registro</th>
+              <th>Valor anterior</th>
+              <th>Valor nuevo</th>
+            </tr>
+          </thead>
+          <tbody id="reg-hist-tbody">
+            <tr><td colspan="6" style="color:var(--muted); text-align:center; padding:16px;">Sin ejecución aún...</td></tr>
+          </tbody>
+        </table>
       </div>
     </div>
 
@@ -640,6 +742,36 @@
     prevRegs = state.registers.map(r => r.hex);
   }
 
+  /* ── Register-history mode ── */
+  let rhMode = 'hex';
+  function setRHMode(m) {
+    rhMode = m;
+    document.querySelectorAll('#content-reghist .mode-btn').forEach(b => b.classList.remove('active'));
+    document.getElementById('rh-mode-' + m).classList.add('active');
+    // re-render all chips in the log with new mode
+    document.querySelectorAll('.reg-change-chip').forEach(chip => {
+      const old_hex  = chip.dataset.oldhex;
+      const old_dec  = chip.dataset.olddec;
+      const old_udec = chip.dataset.oldudec;
+      const new_hex  = chip.dataset.newhex;
+      const new_dec  = chip.dataset.newdec;
+      const new_udec = chip.dataset.newudec;
+      const pick = v => m === 'hex' ? v.hex : m === 'dec' ? v.dec : v.udec;
+      chip.querySelector('.rcc-old').textContent = pick({hex:old_hex, dec:old_dec, udec:old_udec});
+      chip.querySelector('.rcc-new').textContent = pick({hex:new_hex, dec:new_dec, udec:new_udec});
+    });
+    // re-render reg-history table
+    document.querySelectorAll('#reg-hist-tbody tr').forEach(row => {
+      const oh = row.dataset.oldhex, od = row.dataset.olddec, ou = row.dataset.oldudec;
+      const nh = row.dataset.newhex, nd = row.dataset.newdec, nu = row.dataset.newudec;
+      if (oh !== undefined) {
+        const pick = (h,d,u) => m === 'hex' ? h : m === 'dec' ? d : u;
+        row.querySelector('.rht-old').textContent = pick(oh,od,ou);
+        row.querySelector('.rht-new').textContent = pick(nh,nd,nu);
+      }
+    });
+  }
+
   /* ── Execution log ── */
   function addLogEntry(sr) {
     const log = document.getElementById('exec-log');
@@ -647,16 +779,97 @@
     const placeholder = log.querySelector('div[style]');
     if (placeholder) placeholder.remove();
 
+    const pcHex = sr.pc_before !== undefined
+      ? `0x${sr.pc_before.toString(16).padStart(8,'0').toUpperCase()}` : '?';
+    const changes = sr.reg_changes || [];
+    const hasChanges = changes.length > 0;
+
     const entry = document.createElement('div');
     entry.className = 'log-entry ' + (sr.ok ? 'log-ok' : 'log-err');
-    const pcHex = sr.pc_before !== undefined ? `0x${sr.pc_before.toString(16).padStart(8,'0').toUpperCase()}` : '?';
-    entry.innerHTML = `
+
+    // Header row (always visible)
+    const header = document.createElement('div');
+    header.className = 'log-entry-header';
+    header.innerHTML = `
       <span class="log-step">#${sr.step}</span>
       <span class="log-pc">${pcHex}</span>
       <span class="log-instr">${sr.instr_str}${sr.ok ? '' : ' ← ⚠ ' + sr.error}</span>
+      ${hasChanges ? '<span class="log-toggle" title="Ver registros cambiados">▶ ' + changes.length + ' reg</span>' : '<span class="log-toggle" style="opacity:0.3;">─</span>'}
     `;
+    entry.appendChild(header);
+
+    // Expandable register-change chips
+    if (hasChanges) {
+      const changesDiv = document.createElement('div');
+      changesDiv.className = 'log-reg-changes';
+      changes.forEach(ch => {
+        const pick = m => m === 'hex' ? displayMode === 'hex' : displayMode === m;
+        const oldVal = displayMode === 'hex' ? ch.old_hex : displayMode === 'dec' ? ch.old_dec : ch.old_udec;
+        const newVal = displayMode === 'hex' ? ch.new_hex : displayMode === 'dec' ? ch.new_dec : ch.new_udec;
+        const chip = document.createElement('span');
+        chip.className = 'reg-change-chip';
+        chip.dataset.oldhex  = ch.old_hex;  chip.dataset.olddec  = ch.old_dec;  chip.dataset.oldudec = ch.old_udec;
+        chip.dataset.newhex  = ch.new_hex;  chip.dataset.newdec  = ch.new_dec;  chip.dataset.newudec = ch.new_udec;
+        chip.innerHTML = `<span class="rcc-name">x${ch.index}(${ch.abi})</span><span class="rcc-old">${oldVal}</span><span class="rcc-arrow">→</span><span class="rcc-new">${newVal}</span>`;
+        changesDiv.appendChild(chip);
+      });
+      entry.appendChild(changesDiv);
+
+      // Toggle expand
+      const toggle = header.querySelector('.log-toggle');
+      header.addEventListener('click', () => {
+        const open = changesDiv.classList.toggle('open');
+        toggle.textContent = (open ? '▼ ' : '▶ ') + changes.length + ' reg';
+      });
+    }
+
     log.appendChild(entry);
     log.scrollTop = log.scrollHeight;
+
+    // Also append to register history table
+    addRegHistRows(sr, pcHex);
+  }
+
+  /* ── Register history table ── */
+  function addRegHistRows(sr, pcHex) {
+    const tbody = document.getElementById('reg-hist-tbody');
+    // Remove placeholder row
+    const ph = tbody.querySelector('tr td[colspan]');
+    if (ph) ph.closest('tr').remove();
+
+    const changes = sr.reg_changes || [];
+    if (changes.length === 0) {
+      // Still add a row to show the step happened (with dashes)
+      const tr = document.createElement('tr');
+      tr.innerHTML = `
+        <td class="rht-step">#${sr.step}</td>
+        <td class="rht-pc">${pcHex}</td>
+        <td class="rht-instr">${sr.instr_str}</td>
+        <td colspan="3" style="color:var(--muted);">Sin cambios en registros</td>
+      `;
+      tbody.appendChild(tr);
+    } else {
+      changes.forEach((ch, idx) => {
+        const pick = (h,d,u) => rhMode === 'hex' ? h : rhMode === 'dec' ? d : u;
+        const oldVal = pick(ch.old_hex, ch.old_dec, ch.old_udec);
+        const newVal = pick(ch.new_hex, ch.new_dec, ch.new_udec);
+        const tr = document.createElement('tr');
+        tr.dataset.oldhex = ch.old_hex; tr.dataset.olddec = ch.old_dec; tr.dataset.oldudec = ch.old_udec;
+        tr.dataset.newhex = ch.new_hex; tr.dataset.newdec = ch.new_dec; tr.dataset.newudec = ch.new_udec;
+        tr.innerHTML = `
+          <td class="rht-step">${idx===0 ? '#'+sr.step : ''}</td>
+          <td class="rht-pc">${idx===0 ? pcHex : ''}</td>
+          <td class="rht-instr">${idx===0 ? sr.instr_str : ''}</td>
+          <td class="rht-reg">x${ch.index} <span style="color:var(--muted);">(${ch.abi})</span></td>
+          <td class="rht-old">${oldVal}</td>
+          <td class="rht-new">${newVal}</td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+    // Scroll to bottom
+    const wrap = document.getElementById('reg-history-wrap');
+    wrap.scrollTop = wrap.scrollHeight;
   }
 
   function appendLog() {
@@ -667,6 +880,8 @@
   function clearLog() {
     document.getElementById('exec-log').innerHTML =
       '<div style="color:var(--muted); padding:6px 0;">Sin ejecución aún...</div>';
+    document.getElementById('reg-hist-tbody').innerHTML =
+      '<tr><td colspan="6" style="color:var(--muted); text-align:center; padding:16px;">Sin ejecución aún...</td></tr>';
   }
 
   /* ── Memory ── */
